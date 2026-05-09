@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>五年級體積認知學習程式</title>
+<style>
+    :root {
+        --primary-color: #007AFF;
+        --success-color: #4CD964;
+        --warning-color: #FF9500;
+        --danger-color: #FF3B30;
+    }
+    body { 
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+        display: flex; 
+        flex-direction: column; 
+        align-items: center; 
+        background: #f5f5f7; 
+        margin: 0; 
+        height: 100vh;
+        overflow: hidden;
+        /* 核心：防止 iOS 系統預設手勢干擾拖曳 */
+        touch-action: none; 
+        user-select: none;
+        -webkit-user-select: none;
+    }
+    
+    /* 遊戲主容器 */
+    #container { 
+        width: 100vw; 
+        height: 55vh; 
+        perspective: 1200px; 
+        background: radial-gradient(circle, #ffffff 60%, #e5e5ea 100%); 
+        border-bottom: 1px solid #d1d1d6; 
+        cursor: grab; 
+        position: relative;
+    }
+    #container:active {
+        cursor: grabbing;
+    }
+
+    /* 3D 空間 */
+    #world { 
+        width: 100%; 
+        height: 100%; 
+        transform-style: preserve-3d; 
+        display: flex; 
+        align-items: center; 
+        justify-content: center; 
+        transform: rotateX(-25deg) rotateY(45deg);
+    }
+
+    /* 3D 立方體 */
+    .cube { 
+        position: absolute; 
+        width: 40px; 
+        height: 40px; 
+        transform-style: preserve-3d; 
+        transition: transform 0.2s ease-out;
+        cursor: pointer;
+    }
+    .face { 
+        position: absolute; 
+        width: 38px; /* 略小於 40px，製造縫隙增加立體感 */
+        height: 38px; 
+        border: 2px solid #2c3e50; 
+        background: rgba(52, 152, 219, 0.75); /* 預設亮藍色 */
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    /* 定義立方體 6 個面 */
+    .f { transform: translateZ(20px); } 
+    .b { transform: rotateY(180deg) translateZ(20px); }
+    .l { transform: rotateY(-90deg) translateZ(20px); } 
+    .r { transform: rotateY(90deg) translateZ(20px); }
+    .t { transform: rotateX(90deg) translateZ(20px); } 
+    .d { transform: rotateX(-90deg) translateZ(20px); }
+
+    /* 被點擊（標記）後的樣式 */
+    .clicked .face { 
+        background: rgba(255, 204, 0, 0.9) !important; /* 變成亮黃色 */
+        border-color: #d35400;
+    }
+
+    /* 影子效果，增加空間感 */
+    .shadow-plane {
+        position: absolute;
+        width: 160px;
+        height: 160px;
+        background: rgba(0, 0, 0, 0.1);
+        transform: rotateX(90deg) translateZ(-80px);
+        filter: blur(10px);
+        border-radius: 50%;
+        pointer-events: none;
+    }
+
+    /* 下方控制台 */
+    .controls { 
+        padding: 15px; 
+        text-align: center; 
+        max-width: 500px;
+        width: 90%;
+        box-sizing: border-box;
+    }
+    
+    .btn-group {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        margin-bottom: 12px;
+    }
+
+    button { 
+        padding: 12px 20px; 
+        font-size: 16px; 
+        font-weight: bold;
+        cursor: pointer; 
+        background: var(--primary-color); 
+        color: white; 
+        border: none; 
+        border-radius: 10px; 
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        transition: all 0.2s active;
+        -webkit-appearance: none;
+    }
+    button:active {
+        transform: scale(0.95);
+        opacity: 0.9;
+    }
+    .btn-secondary {
+        background: #8e8e93;
+    }
+
+    /* 答題區 */
+    .answer-zone {
+        background: white;
+        padding: 12px;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 10px;
+    }
+    .answer-zone input {
+        width: 60px;
+        padding: 8px;
+        font-size: 16px;
+        text-align: center;
+        border: 1px solid #c7c7cc;
+        border-radius: 6px;
+    }
+
+    /* 資訊面板 */
+    .info-bar {
+        display: flex;
+        justify-content: space-between;
+        font-size: 14px;
+        color: #666;
+        margin-top: 8px;
+        padding: 0 5px;
+    }
+
+    #toast { 
+        position: fixed; 
+        bottom: 30px; 
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0,0,0,0.8); 
+        color: white; 
+        padding: 12px 24px; 
+        border-radius: 20px; 
+        font-size: 14px;
+        display: none; 
+        z-index: 100;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        pointer-events: none;
+    }
+</style>
+</head>
+<body>
+
+<div id="container">
+    <div id="world">
+        <div class="shadow-plane"></div>
+    </div>
+</div>
+
+<div class="controls">
+    <div class="btn-group">
+        <button onclick="generateTowers()">🔄 新題目</button>
+        <button class="btn-secondary" onclick="clearMarkers()">🧹 清除標記</button>
+    </div>
+
+    <div class="answer-zone">
+        <span>這堆積木共有：</span>
+        <input type="number" id="userAns" placeholder="?" pattern="[0-9]*" inputmode="numeric">
+        <span>個 (cm³)</span>
+        <button onclick="checkAnswer()" style="background: var(--success-color);">核對</button>
+    </div>
+
+    <div class="info-bar">
+        <span>💡 提示：滑動可 360° 旋轉；點擊方塊可著色計數。</span>
+        <span id="markCount">已標記: 0 個</span>
+    </div>
+</div>
+
+<div id="toast">重複數數，再按會轉回藍色</div>
+
+<script>
+const world = document.getElementById('world');
+const toast = document.getElementById('toast');
+const markCountEl = document.getElementById('markCount');
+const userAnsInput = document.getElementById('userAns');
+
+let rotX = -25, rotY = 45;
+let totalCubes = 0;
+let markedCount = 0;
+
+// 生成穩固、不懸空的隨機堆疊
+function generateTowers() {
+    // 清除舊積木（保留影子）
+    const shadow = world.querySelector('.shadow-plane');
+    world.innerHTML = '';
+    if (shadow) world.appendChild(shadow);
+
+    totalCubes = 0;
+    markedCount = 0;
+    updateMarkedCount();
+    userAnsInput.value = '';
+
+    const maxCubes = Math.floor(Math.random() * 16) + 12; // 隨機 12 - 27 個方塊
+    const size = 3; // 3x3 的底座
+    const heights = Array.from({ length: size }, () => Array(size).fill(0));
+
+    // 1. 先為底層鋪設基礎（防止浮空）
+    let activePositions = [];
+    for (let x = 0; x < size; x++) {
+        for (let z = 0; z < size; z++) {
+            if (Math.random() > 0.3) { // 70% 機率底層有方塊
+                heights[x][z] = 1;
+                activePositions.push({x, z});
+            }
+        }
+    }
+    
+    // 確保底座至少有一個
+    if (activePositions.length === 0) {
+        heights[1][1] = 1;
+        activePositions.push({x: 1, z: 1});
+    }
+    totalCubes = activePositions.length;
+
+    // 2. 向上增高
+    while (totalCubes < maxCubes) {
+        // 隨機挑選一個已有底座的位置往上疊
+        const pos = activePositions[Math.floor(Math.random() * activePositions.length)];
+        if (heights[pos.x][pos.z] < 4) { // 最高 4 層
+            heights[pos.x][pos.z]++;
+            totalCubes++;
+        } else {
+            // 如果這列滿了，嘗試其他未滿的位置
+            let available = activePositions.filter(p => heights[p.x][p.z] < 4);
+            if (available.length === 0) break; // 全部疊滿了則提早結束
+            const altPos = available[Math.floor(Math.random() * available.length)];
+            heights[altPos.x][altPos.z]++;
+            totalCubes++;
+        }
+    }
+
+    // 3. 渲染 3D 方塊
+    for (let x = 0; x < size; x++) {
+        for (let z = 0; z < size; z++) {
+            const h = heights[x][z];
+            for (let y = 0; y < h; y++) {
+                // 將坐標中心化 (對齊中間)
+                const posX = (x - 1) * 42;
+                const posY = -y * 42;
+                const posZ = (z - 1) * 42;
+                createCube(posX, posY, posZ);
+            }
+        }
+    }
+
+    // 重置旋轉角度到標準易視角
+    rotX = -25;
+    rotY = 45;
+    updateRotation();
+}
+
+// 建立 3D 方塊
+function createCube(x, y, z) {
+    const cube = document.createElement('div');
+    cube.className = 'cube';
+    cube.style.transform = `translate3d(${x}px, ${y}px, ${z}px)`;
+
+    ['f','b','l','r','t','d'].forEach(side => {
+        const face = document.createElement('div');
+        face.className = `face ${side}`;
+        cube.appendChild(face);
+    });
+
+    // 支援 iPad 點擊與 電腦點擊
+    cube.addEventListener('pointerdown', function(e) {
+        e.stopPropagation(); // 防止觸發背景的拖曳事件
+    });
+
+    cube.addEventListener('pointerup', function(e) {
+        e.stopPropagation();
+        this.classList.toggle('clicked');
+        
+        if (this.classList.contains('clicked')) {
+            markedCount++;
+            showToast("已標記 📍");
+        } else {
+            markedCount--;
+        }
+        updateMarkedCount();
+    });
+
+    world.appendChild(cube);
+}
+
+function updateMarkedCount() {
+    markCountEl.innerText = `已標記: ${markedCount} 個`;
+}
+
+function clearMarkers() {
+    document.querySelectorAll('.cube.clicked').forEach(cube => {
+        cube.classList.remove('clicked');
+    });
+    markedCount = 0;
+    updateMarkedCount();
+}
+
+function showToast(text) {
+    toast.innerText = text;
+    toast.style.display = 'block';
+    if (window.toastTimeout) clearTimeout(window.toastTimeout);
+    window.toastTimeout = setTimeout(() => { toast.style.display = 'none'; }, 1000);
+}
+
+// 答案核對
+function checkAnswer() {
+    const userVal = parseInt(userAnsInput.value);
+    if (isNaN(userVal)) {
+        alert("請先輸入你的答案喔！");
+        return;
+    }
+    if (userVal === totalCubes) {
+        alert(`🎉 答對了！這堆積木確實是 ${totalCubes} cm³！`);
+    } else {
+        alert(`❌ 不太對喔，再仔細數數看！(提示：有被遮擋住的積木嗎？)`);
+    }
+}
+
+// 🌟 精準的 PC / iPad 拖曳旋轉邏輯 (使用 Pointer Events)
+let isDragging = false;
+let previousPointerPosition = { x: 0, y: 0 };
+
+const container = document.getElementById('container');
+
+container.addEventListener('pointerdown', (e) => {
+    isDragging = true;
+    previousPointerPosition = { x: e.clientX, y: e.clientY };
+    container.setPointerCapture(e.pointerId); // 鎖定指標，防止滑出邊界失效
+});
+
+container.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    
+    // 預防 iPad 瀏覽器預設頁面滾動與放大縮小手勢
+    if (e.cancelable) e.preventDefault();
+
+    const deltaX = e.clientX - previousPointerPosition.x;
+    const deltaY = e.clientY - previousPointerPosition.y;
+
+    rotY += deltaX * 0.6; // 調整旋轉靈敏度
+    rotX -= deltaY * 0.6;
+
+    // 限制 X 軸上下旋轉角度，避免翻轉過頭失去空間感
+    rotX = Math.max(-80, Math.min(20, rotX));
+
+    updateRotation();
+    previousPointerPosition = { x: e.clientX, y: e.clientY };
+});
+
+container.addEventListener('pointerup', (e) => {
+    isDragging = false;
+    container.releasePointerCapture(e.pointerId);
+});
+
+container.addEventListener('pointercancel', () => {
+    isDragging = false;
+});
+
+function updateRotation() {
+    world.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+}
+
+// 初始化
+generateTowers();
+</script>
+
+</body>
+</html>
